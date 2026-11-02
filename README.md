@@ -1,36 +1,118 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Interior Image Rating
 
-## Getting Started
+A small website where friends sign in with Google and rate room images from 1 to 5 on four things:
 
-First, run the development server:
+| Parameter | 1 | 5 |
+|---|---|---|
+| **Distortion** | Heavily distorted | No distortion |
+| **Harmony** | Clashing | Cohesive |
+| **Lighting** | Poor | Excellent |
+| **Layout** | Awkward | Well arranged |
+
+5 is always best, so the four averages point the same way and can be combined into an overall score.
+
+- **Friends** sign in with Google, see one image at a time, and rate it. Progress is saved per account, so they can stop anytime and continue later on any device.
+- **You (admin)** upload images on `/admin`, hide images you no longer want rated, and see per-image averages on `/admin/results`, with CSV downloads.
+- **Which image comes next:** an image the friend hasn't rated, choosing the one with the fewest ratings overall. New uploads get picked up quickly.
+
+**Stack:** Next.js on Vercel, plus Supabase for Google sign-in, the Postgres database and image storage. Free tiers are enough.
+
+---
+
+## Setup (about 30–45 minutes, one time)
+
+You'll need accounts on **GitHub**, **Vercel**, **Supabase** and **Google Cloud**. All four are free.
+
+### 1. Create the Supabase project
+
+1. Go to [supabase.com](https://supabase.com), create a new project, and save the database password somewhere.
+2. When it's ready, open **SQL Editor → New query**.
+3. Open `supabase/schema.sql` from this repo. Near the bottom, **change `you@gmail.com` to the Google email you'll sign in with.** This makes you the admin.
+4. Paste the whole file into the editor and click **Run**. You should see "Success". (It's safe to run again later.)
+5. Open **Project Settings → API** (or **API Keys**) and copy:
+   - the **Project URL** (`https://xxxx.supabase.co`)
+   - the **anon** / **publishable** key
+
+### 2. Create Google sign-in keys
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com) and create a project (e.g. "Image Rating").
+2. Open **APIs & Services → OAuth consent screen** (it may be called **Google Auth Platform**):
+   - App name: e.g. "Interior Image Rating". Add your email as the support and contact email.
+   - Audience / user type: **External**.
+   - Scopes: you don't need to add any. Email and profile are included by default.
+   - **Publish the app** (Audience → *Publish app*). While it's in "Testing" mode, only test users you add by hand can sign in.
+3. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - **Authorized redirect URIs:** `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`. The exact URL is shown in Supabase under Authentication → Providers → Google.
+   - Click Create, then copy the **Client ID** and **Client secret**.
+
+### 3. Turn on Google sign-in in Supabase
+
+1. Supabase → **Authentication → Sign In / Providers → Google**: enable it, paste the Client ID and Client secret, and save.
+2. Supabase → **Authentication → URL Configuration**:
+   - **Site URL:** your Vercel URL (e.g. `https://image-rating.vercel.app`). Use `http://localhost:3000` for now and update it after step 4.
+   - **Redirect URLs:** add both
+     - `http://localhost:3000/**`
+     - `https://YOUR-APP.vercel.app/**`
+
+### 4. Deploy on Vercel
+
+1. Push this repo to GitHub.
+2. In [vercel.com](https://vercel.com): **Add New → Project →** import the repo. Vercel detects Next.js automatically.
+3. Under **Environment Variables**, add:
+
+   | Name | Value |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | your Supabase Project URL |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your anon / publishable key |
+
+4. Click **Deploy**. When it finishes, copy your site URL and go back to step 3.2 to set the **Site URL** and **Redirect URLs** to it.
+
+> These two values are safe to put in the browser. All security is enforced by the database rules in `schema.sql`. Never put the `service_role` / secret key in this app.
+
+### 5. Add images and share
+
+1. Open your site and sign in with your admin Google account.
+2. Go to **Images** and drag in your room photos. They're resized to max 1600px before upload.
+3. Share the site link with friends.
+
+> **Tell friends to open the link in Chrome or Safari.** Google blocks sign-in inside the built-in browsers of Instagram, Snapchat, LinkedIn and similar apps. The site detects this and shows a note, but a heads-up helps.
+
+---
+
+## Running locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # then fill in the two values
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Admin tips
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Add another admin:** in Supabase SQL Editor run
+  `insert into public.admins (email) values ('friend@gmail.com');`
+- **Hide vs delete:** hiding an image stops it being shown to raters but keeps its ratings. To remove an image completely, delete its row in Supabase → Table Editor → `images` (its ratings are deleted with it), and the file under Storage → `images`.
+- **Downloads:**
+  - *Averages CSV:* one row per image, with the count, the four averages and the overall average.
+  - *Raw CSV:* one row per rating, with rater name and email. Use it for your own statistics, e.g. rater agreement.
+- **SQL you can run in Supabase:**
+  ```sql
+  select * from image_stats order by overall_avg desc nulls last;
+  ```
+- **Supabase free projects pause after about a week without activity.** Click *Restore* in the dashboard if the site stops loading data.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Project layout
 
-## Learn More
+```
+supabase/schema.sql          tables, security rules, next_image() picker, image_stats view, storage bucket
+src/lib/supabase.ts          Supabase client + helpers
+src/lib/useAuth.ts           session / admin state, Google sign-in, in-app browser check
+src/lib/params.ts            the four rating parameters (labels and descriptions)
+src/app/page.tsx             landing + sign in
+src/app/rate/page.tsx        rating screen
+src/app/admin/page.tsx       upload / hide images (admin)
+src/app/admin/results/...    averages table + CSV downloads (admin)
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+To change a parameter's wording, edit `src/lib/params.ts`.
