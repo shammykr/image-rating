@@ -21,13 +21,14 @@ export default function Header({ auth }: { auth: AuthState }) {
 
   return (
     <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur dark:border-stone-800 dark:bg-stone-950/90">
-      <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 py-3 sm:gap-2">
-        <Link href="/" className="mr-auto whitespace-nowrap text-base font-bold tracking-tight">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+        <Link href="/" className="mr-auto shrink-0 whitespace-nowrap text-base font-bold tracking-tight">
           <span className="hidden sm:inline">Interior </span>Image Rating
         </Link>
         {auth.session && (
-          <>
+          <nav className="-mr-2 flex min-w-0 items-center gap-1 overflow-x-auto pr-2 [scrollbar-width:none] sm:gap-2">
             {link("/rate", "Rate")}
+            {link("/leaderboard", "Leaderboard")}
             {auth.isAdmin && link("/admin", "Images")}
             {auth.isAdmin && link("/admin/results", "Results")}
             {auth.isAdmin && link("/admin/raters", "Raters")}
@@ -41,7 +42,7 @@ export default function Header({ auth }: { auth: AuthState }) {
             >
               Sign out
             </button>
-          </>
+          </nav>
         )}
       </div>
     </header>

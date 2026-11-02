@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminGate from "@/components/AdminGate";
 import Pagination from "@/components/Pagination";
+import { ActivityStrip, Avatar, Podium, ProgressRing } from "@/components/RaterVisuals";
 import { fetchAll, getSupabase } from "@/lib/supabase";
 import { SCALE } from "@/lib/scale";
 import {
   agreementLabel,
-  avatarColor,
   computeRaterStats,
   generosityLabel,
   initials,
@@ -140,7 +140,11 @@ function Raters() {
         )}
       </p>
 
-      {podium.length > 0 && <Podium raters={podium} />}
+      {podium.length > 0 && (
+        <Podium
+          items={podium.map((r) => ({ key: r.id, name: r.name || r.email, count: r.count, seed: r.id, initials: initials(r.name, r.email) }))}
+        />
+      )}
 
       <div className="mt-10 flex flex-wrap items-center gap-2">
         <input
@@ -201,45 +205,6 @@ function Raters() {
   );
 }
 
-/* ---------- Podium: top three by number of ratings, in 2 · 1 · 3 order ---------- */
-
-function Podium({ raters }: { raters: RaterStat[] }) {
-  const max = raters[0].count;
-  const order = raters.length === 3 ? [raters[1], raters[0], raters[2]] : raters.length === 2 ? [raters[1], raters[0]] : raters;
-  const place = (r: RaterStat) => raters.indexOf(r) + 1;
-  const medal = ["#d4a017", "#9ca3af", "#b4713d"]; // gold, silver, bronze
-
-  return (
-    <section aria-label="Top raters" className="mt-8">
-      <div className="mx-auto flex max-w-xl items-end justify-center gap-3 sm:gap-5">
-        {order.map((r) => {
-          const n = place(r);
-          const height = 56 + Math.round((r.count / max) * 104); // 56–160px
-          return (
-            <div key={r.id} className="flex w-1/3 max-w-[170px] flex-col items-center">
-              <Avatar s={r} size={n === 1 ? 64 : 52} ring={medal[n - 1]} />
-              <p className="mt-2 w-full truncate text-center text-sm font-semibold" title={r.name || r.email}>
-                {r.name || r.email}
-              </p>
-              <p className="text-xs text-stone-500">
-                {r.count} rating{r.count === 1 ? "" : "s"}
-              </p>
-              <div
-                className="mt-2 flex w-full items-start justify-center rounded-t-xl pt-2 text-2xl font-bold text-white"
-                style={{ height, background: medal[n - 1] }}
-                aria-label={`Place ${n}`}
-              >
-                {n}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mx-auto h-1.5 max-w-xl rounded-full bg-stone-300 dark:bg-stone-700" />
-    </section>
-  );
-}
-
 /* ---------- One row per rater ---------- */
 
 function RaterRow({ s, rank, activeTotal }: { s: RaterStat; rank: number | null; activeTotal: number }) {
@@ -249,7 +214,7 @@ function RaterRow({ s, rank, activeTotal }: { s: RaterStat; rank: number | null;
     return (
       <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
         <span className="hidden w-7 md:block" />
-        <Avatar s={s} size={36} />
+        <Avatar seed={s.id} text={initials(s.name, s.email)} size={36} />
         <div className="min-w-0 flex-1 basis-40">
           <p className="truncate font-medium">{s.name || s.email}</p>
           {s.name && <p className="truncate text-xs text-stone-500">{s.email}</p>}
@@ -266,7 +231,7 @@ function RaterRow({ s, rank, activeTotal }: { s: RaterStat; rank: number | null;
       <span className="hidden text-right text-sm font-semibold tabular-nums text-stone-400 md:block">{rank}</span>
 
       <div className="flex min-w-0 items-center gap-3">
-        <Avatar s={s} size={40} />
+        <Avatar seed={s.id} text={initials(s.name, s.email)} size={40} />
         <div className="min-w-0">
           <p className="truncate font-semibold">
             <span className="mr-1.5 text-stone-400 md:hidden">#{rank}</span>
@@ -288,51 +253,10 @@ function RaterRow({ s, rank, activeTotal }: { s: RaterStat; rank: number | null;
 
       <Lean s={s} />
 
-      <Activity days={s.activity} />
+      <div className="col-span-2 md:col-span-1">
+        <ActivityStrip days={s.activity} />
+      </div>
     </li>
-  );
-}
-
-function Avatar({ s, size, ring }: { s: RaterStat; size: number; ring?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
-      style={{
-        width: size,
-        height: size,
-        fontSize: size * 0.36,
-        background: avatarColor(s.id),
-        boxShadow: ring ? `0 0 0 3px var(--ring-gap, #fff), 0 0 0 6px ${ring}` : undefined,
-      }}
-    >
-      {initials(s.name, s.email)}
-    </span>
-  );
-}
-
-function ProgressRing({ pct, label }: { pct: number; label: string }) {
-  const r = 26;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="relative h-[64px] w-[64px] justify-self-start" title={label} role="img" aria-label={label}>
-      <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
-        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="6" className="stroke-stone-200 dark:stroke-stone-700" />
-        <circle
-          cx="32"
-          cy="32"
-          r={r}
-          fill="none"
-          strokeWidth="6"
-          strokeLinecap="round"
-          stroke="#059669"
-          strokeDasharray={`${pct * c} ${c}`}
-        />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold tabular-nums">
-        {Math.round(pct * 100)}%
-      </span>
-    </div>
   );
 }
 
@@ -394,27 +318,6 @@ function Lean({ s }: { s: RaterStat }) {
           ? agreementLabel(null)
           : `${agreementLabel(s.agreement)}, off by ${s.agreement.toFixed(1)} on average`}
       </p>
-    </div>
-  );
-}
-
-/** Ratings per day for the last 14 days. */
-function Activity({ days }: { days: number[] }) {
-  const max = Math.max(1, ...days);
-  const total = days.reduce((a, b) => a + b, 0);
-  return (
-    <div className="col-span-2 md:col-span-1">
-      <div className="flex gap-[3px]" role="img" aria-label={`${total} ratings in the last 14 days`}>
-        {days.map((n, i) => (
-          <span
-            key={i}
-            className="h-4 flex-1 rounded-[3px]"
-            title={`${n} rating${n === 1 ? "" : "s"} ${i === 13 ? "today" : `${13 - i} day${13 - i === 1 ? "" : "s"} ago`}`}
-            style={{ background: n ? `rgba(5, 150, 105, ${0.25 + 0.75 * (n / max)})` : "var(--empty-bar, #e7e5e4)" }}
-          />
-        ))}
-      </div>
-      <p className="mt-1 text-xs text-stone-500">{total} in the last 14 days</p>
     </div>
   );
 }

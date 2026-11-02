@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import Notice, { ConfigError } from "@/components/Notice";
 import { getSupabase, imageUrl } from "@/lib/supabase";
 import { useAuth } from "@/lib/useAuth";
 import { QUESTION, SCALE, labelFor } from "@/lib/scale";
+import { fetchLeaderboard, standing, standingText, type Standing } from "@/lib/leaderboard";
 
 type Img = { id: string; storage_path: string; filename: string };
 
@@ -21,6 +23,7 @@ export default function RatePage() {
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "done" | "empty" | "error">("loading");
   const [error, setError] = useState("");
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [rankInfo, setRankInfo] = useState<Standing | null>(null);
 
   const skipped = useRef<string[]>([]);
   const [history, setHistory] = useState<string[]>([]);
@@ -53,6 +56,13 @@ export default function RatePage() {
     showImage({ id: row.id, storage_path: row.storage_path, filename: row.filename });
   }, []);
 
+  // Leaderboard position, refreshed on load and after each saved rating. Failures are ignored (it's a nice-to-have).
+  const refreshRank = useCallback(() => {
+    fetchLeaderboard()
+      .then((rows) => setRankInfo(standing(rows)))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (auth.loading) return;
     if (!auth.session) {
@@ -61,7 +71,8 @@ export default function RatePage() {
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load the first image once signed in
     loadNext();
-  }, [auth.loading, auth.session, auth.configError, router, loadNext]);
+    refreshRank();
+  }, [auth.loading, auth.session, auth.configError, router, loadNext, refreshRank]);
 
   const submit = useCallback(async () => {
     const sb = getSupabase();
@@ -84,7 +95,8 @@ export default function RatePage() {
     skipped.current = skipped.current.filter((id) => id !== current.id);
     setHistory((h) => [...h.filter((id) => id !== current.id), current.id].slice(-50));
     loadNext();
-  }, [current, score, auth.session, status, loadNext]);
+    refreshRank();
+  }, [current, score, auth.session, status, loadNext, refreshRank]);
 
   const skip = useCallback(() => {
     if (!current || status !== "ready") return;
@@ -178,9 +190,14 @@ export default function RatePage() {
             </span>
             <span>{pct}%</span>
           </div>
-          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
+          <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
             <div className="h-full bg-emerald-700 transition-all dark:bg-emerald-400" style={{ width: `${pct}%` }} />
           </div>
+          {rankInfo && (
+            <Link href="/leaderboard" className="mb-2 block text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-200">
+              {standingText(rankInfo)} <span className="underline underline-offset-2">Leaderboard</span>
+            </Link>
+          )}
 
           <h3 className="mt-2 text-lg font-semibold">{QUESTION}</h3>
           <div className="mt-3 grid grid-cols-5 gap-2">

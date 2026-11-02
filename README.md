@@ -96,6 +96,7 @@ If your database was set up with an earlier version of `schema.sql`, run these o
 |---|---|
 | `supabase/migrations/002_single_score.sql` | Replaces the old four rating columns with one `score` (only needed if you set up the 4-question version) |
 | `supabase/migrations/003_duplicate_check.sql` | Stops the same image file from being uploaded twice |
+| `supabase/migrations/004_leaderboard.sql` | Adds the public leaderboard and the "show my name" setting |
 
 ### Details: 4-question version
 
@@ -105,6 +106,7 @@ If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layo
 
 - **Add another admin:** in Supabase SQL Editor run
   `insert into public.admins (email) values ('friend@gmail.com');`
+- **Leaderboard** (`/leaderboard`, everyone signed in): ranking by number of ratings, first name + last initial only, never emails or scores. Each person can switch off "Show my name on the leaderboard" to appear as "Anonymous rater". The rating page also shows a short line like "You're #4 of 9. 6 more ratings to pass Hannah K."
 - **Raters page** (`/admin/raters`): who is rating and how. For each person:
   - progress on the images currently shown to raters, and how often they give each score (their "fingerprint")
   - **Generous / Tough:** how far, on average, their score is above or below everyone else's average on the same images
@@ -135,6 +137,8 @@ src/app/page.tsx             landing + sign in
 src/app/rate/page.tsx        rating screen
 src/app/admin/page.tsx       upload / hide images (admin)
 src/app/admin/results/...    averages table + CSV downloads (admin)
+src/app/leaderboard/page.tsx  public leaderboard + show-my-name switch
+src/lib/leaderboard.ts       leaderboard data and the "You're #4" sentence
 src/app/admin/raters/page.tsx  raters: podium, score fingerprint, generous/tough, agreement, activity (admin)
 src/lib/raterStats.ts        how the rater numbers are calculated
 ```
