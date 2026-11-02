@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AdminGate from "@/components/AdminGate";
+import Pagination from "@/components/Pagination";
 import { fetchAll, getSupabase, imageUrl } from "@/lib/supabase";
 
 type Stat = {
@@ -37,6 +38,8 @@ function Results() {
   const [sortKey, setSortKey] = useState<SortKey>("avg_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [showHidden, setShowHidden] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -91,7 +94,13 @@ function Results() {
       .sort((a, b) => b.n - a.n);
   }, [ratings, profiles]);
 
+  // Current page, clamped in case the list got shorter (e.g. hidden images excluded).
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const sortBy = (k: SortKey) => {
+    setPage(1);
     if (k === sortKey) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     else {
       setSortKey(k);
@@ -143,7 +152,10 @@ function Results() {
           <b className="text-stone-900 dark:text-stone-100">{raters.length}</b> raters
         </p>
         <label className="mr-2 flex items-center gap-1.5 text-sm text-stone-500">
-          <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Include hidden
+          <input type="checkbox" checked={showHidden} onChange={(e) => {
+              setShowHidden(e.target.checked);
+              setPage(1);
+            }} /> Include hidden
         </label>
         <button onClick={downloadAverages} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium dark:border-stone-700">
           Download averages CSV
@@ -173,7 +185,7 @@ function Results() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((s) => (
+            {pageRows.map((s) => (
               <tr key={s.id} className={`border-b border-stone-100 last:border-0 dark:border-stone-800 ${s.active ? "" : "opacity-50"}`}>
                 <td className="px-3 py-2">
                   <img src={imageUrl(s.storage_path)} alt="" loading="lazy" className="h-12 w-16 rounded-md bg-stone-200 object-cover dark:bg-stone-800" />
@@ -201,6 +213,16 @@ function Results() {
           </tbody>
         </table>
       </div>
+      <Pagination
+        page={currentPage}
+        pageSize={pageSize}
+        total={rows.length}
+        onPage={(p) => setPage(Math.min(Math.max(1, p), totalPages))}
+        onPageSize={(n) => {
+          setPageSize(n);
+          setPage(1);
+        }}
+      />
 
       <h2 className="mb-2 mt-8 font-semibold">Raters</h2>
       {raters.length === 0 ? (
