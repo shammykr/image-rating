@@ -49,28 +49,33 @@ You'll need accounts on **GitHub**, **Vercel**, **Supabase** and **Google Cloud*
 ### 3. Turn on Google sign-in in Supabase
 
 1. Supabase → **Authentication → Sign In / Providers → Google**: enable it, paste the Client ID and Client secret, and save.
-2. Supabase → **Authentication → URL Configuration**:
-   - **Site URL:** your Vercel URL (e.g. `https://image-rating.vercel.app`). Use `http://localhost:3000` for now and update it after step 4.
-   - **Redirect URLs:** add both
-     - `http://localhost:3000/**`
-     - `https://YOUR-APP.vercel.app/**`
+2. Supabase → **Authentication → URL Configuration** (for now, localhost only. You'll add the Vercel URL in step 5):
+   - **Site URL:** `http://localhost:3000`
+   - **Redirect URLs:** add `http://localhost:3000/**`
 
 ### 4. Deploy on Vercel
 
-1. Push this repo to GitHub.
-2. In [vercel.com](https://vercel.com): **Add New → Project →** import the repo. Vercel detects Next.js automatically.
-3. Under **Environment Variables**, add:
+1. In [vercel.com](https://vercel.com): **Add New → Project →** import this repo. Vercel detects Next.js automatically.
+2. Under **Environment Variables**, add:
 
    | Name | Value |
    |---|---|
    | `NEXT_PUBLIC_SUPABASE_URL` | your Supabase Project URL |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your anon / publishable key |
 
-4. Click **Deploy**. When it finishes, copy your site URL and go back to step 3.2 to set the **Site URL** and **Redirect URLs** to it.
+3. Click **Deploy**. Every later push to `main` deploys automatically. When it finishes, copy your site URL (e.g. `https://image-rating-xxxx.vercel.app`).
 
 > These two values are safe to put in the browser. All security is enforced by the database rules in `schema.sql`. Never put the `service_role` / secret key in this app.
 
-### 5. Add images and share
+### 5. Point Supabase at your Vercel URL
+
+Supabase → **Authentication → URL Configuration**:
+- **Site URL:** your Vercel URL, e.g. `https://image-rating-xxxx.vercel.app`
+- **Redirect URLs:** add `https://image-rating-xxxx.vercel.app/**` (keep the localhost one too)
+
+Without this step, signing in on the live site sends you back to localhost.
+
+### 6. Add images and share
 
 1. Open your site and sign in with your admin Google account.
 2. Go to **Images** and drag in your room photos. They're resized to max 1600px before upload.
