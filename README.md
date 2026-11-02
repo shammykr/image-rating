@@ -88,7 +88,16 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
-## Upgrading from the 4-question version
+## Upgrading an existing database
+
+If your database was set up with an earlier version of `schema.sql`, run these once each in the SQL Editor, in order. Each is safe to run more than once:
+
+| File | What it does |
+|---|---|
+| `supabase/migrations/002_single_score.sql` | Replaces the old four rating columns with one `score` (only needed if you set up the 4-question version) |
+| `supabase/migrations/003_duplicate_check.sql` | Stops the same image file from being uploaded twice |
+
+### Details: 4-question version
 
 If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layout), run `supabase/migrations/002_single_score.sql` once in the SQL Editor. It replaces the four columns with one `score` column, and existing ratings keep their rounded average. Safe to run more than once.
 
@@ -96,6 +105,7 @@ If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layo
 
 - **Add another admin:** in Supabase SQL Editor run
   `insert into public.admins (email) values ('friend@gmail.com');`
+- **Duplicate uploads:** each upload stores a fingerprint (SHA-256) of the original file, and uploading the exact same file again is skipped, even if it's renamed. An edited, cropped or re-saved copy counts as a different file. Images uploaded before this check existed have no fingerprint and aren't compared.
 - **Hide vs delete:** hiding an image stops it being shown to raters but keeps its ratings. To remove an image completely, delete its row in Supabase → Table Editor → `images` (its ratings are deleted with it), and the file under Storage → `images`.
 - **Downloads:**
   - *Averages CSV:* one row per image, with the number of ratings, the average score and the standard deviation.

@@ -28,6 +28,7 @@ create table if not exists public.images (
   storage_path  text not null unique,
   filename      text not null,
   active        boolean not null default true,   -- hidden images are not shown to raters
+  content_hash  text,                            -- SHA-256 of the original file, to block duplicate uploads
   created_at    timestamptz not null default now()
 );
 
@@ -43,6 +44,16 @@ create table if not exists public.ratings (
 
 create index if not exists ratings_user_idx  on public.ratings (user_id);
 create index if not exists ratings_image_idx on public.ratings (image_id);
+
+-- ---------- Duplicate detection --------------------------------------
+-- Each upload stores a SHA-256 fingerprint of the original file.
+-- The same file can't be added twice (images uploaded before this
+-- feature have no fingerprint and are not checked).
+
+alter table public.images add column if not exists content_hash text;
+create unique index if not exists images_content_hash_key
+  on public.images (content_hash)
+  where content_hash is not null;
 
 -- ---------- Upgrade from the earlier 4-question version -------------
 -- Does nothing on a fresh install. On a database set up with the old

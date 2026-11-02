@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import AdminGate from "@/components/AdminGate";
 import { fetchAll, getSupabase, imageUrl } from "@/lib/supabase";
 import { resizeImage } from "@/lib/resizeImage";
+import { sha256Hex } from "@/lib/hash";
 
 type Row = { id: string; filename: string; storage_path: string; active: boolean; created_at: string; n_ratings: number };
 
@@ -18,6 +19,7 @@ export default function AdminImagesPage() {
 function Images() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [uploadMsg, setUploadMsg] = useState("");
+  const [uploadNotes, setUploadNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "hidden">("all");
@@ -51,25 +53,57 @@ function Images() {
     const sb = getSupabase();
     if (!sb || busy) return;
     const files = [...list].filter((f) => f.type.startsWith("image/"));
+    setUploadNotes([]);
     if (!files.length) {
       setUploadMsg("No image files selected.");
       return;
     }
     setBusy(true);
     let ok = 0;
+    const duplicates: string[] = [];
     const failed: string[] = [];
+    const seenInBatch = new Map<string, string>(); // hash -> filename, for repeats within this upload
+
     for (const [i, file] of files.entries()) {
       setUploadMsg(`Uploading ${i + 1} of ${files.length}: ${file.name}`);
       try {
+        // 1. Fingerprint the original file (before resizing).
+        const hash = await sha256Hex(file);
+
+        // 2. Same file twice in this batch?
+        const inBatch = seenInBatch.get(hash);
+        if (inBatch) {
+          duplicates.push(`${file.name} is the same file as ${inBatch} in this upload`);
+          continue;
+        }
+
+        // 3. Already uploaded earlier?
+        const existing = await sb.from("images").select("filename, active").eq("content_hash", hash).maybeSingle();
+        if (existing.error) throw existing.error;
+        if (existing.data) {
+          duplicates.push(
+            `${file.name} is already uploaded as ${existing.data.filename}` + (existing.data.active ? "" : " (hidden)"),
+          );
+          seenInBatch.set(hash, file.name);
+          continue;
+        }
+
+        // 4. Upload and save. The database also refuses duplicates (unique fingerprint), as a safety net.
         const blob = await resizeImage(file);
         const path = `${crypto.randomUUID()}.jpg`;
         const up = await sb.storage.from("images").upload(path, blob, { contentType: "image/jpeg" });
         if (up.error) throw up.error;
-        const ins = await sb.from("images").insert({ storage_path: path, filename: file.name });
+        const ins = await sb.from("images").insert({ storage_path: path, filename: file.name, content_hash: hash });
         if (ins.error) {
           await sb.storage.from("images").remove([path]);
+          if (ins.error.code === "23505") {
+            duplicates.push(`${file.name} is already uploaded`);
+            seenInBatch.set(hash, file.name);
+            continue;
+          }
           throw ins.error;
         }
+        seenInBatch.set(hash, file.name);
         ok++;
       } catch (e) {
         console.error(file.name, e);
@@ -78,8 +112,11 @@ function Images() {
     }
     setBusy(false);
     setUploadMsg(
-      `Uploaded ${ok} image${ok === 1 ? "" : "s"}.` + (failed.length ? ` Failed: ${failed.join(", ")}` : ""),
+      `Uploaded ${ok} image${ok === 1 ? "" : "s"}.` +
+        (duplicates.length ? ` Skipped ${duplicates.length} duplicate${duplicates.length === 1 ? "" : "s"}.` : "") +
+        (failed.length ? ` Failed: ${failed.join(", ")}` : ""),
     );
+    setUploadNotes(duplicates);
     if (input.current) input.current.value = "";
     load();
   };
@@ -130,8 +167,15 @@ function Images() {
           className="hidden"
           onChange={(e) => e.target.files && upload(e.target.files)}
         />
-        <p className="mt-2 text-xs text-stone-400">Images are resized to max 1600px before upload. New images go straight into rotation.</p>
+        <p className="mt-2 text-xs text-stone-400">Images are resized to max 1600px before upload. New images go straight into rotation. Files already uploaded are skipped.</p>
         {uploadMsg && <p className="mt-3 text-sm">{uploadMsg}</p>}
+        {uploadNotes.length > 0 && (
+          <ul className="mx-auto mt-2 max-w-xl space-y-0.5 text-left text-xs text-amber-700 dark:text-amber-400">
+            {uploadNotes.map((n, i) => (
+              <li key={i}>• {n}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
