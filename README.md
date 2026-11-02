@@ -1,15 +1,10 @@
 # Interior Image Rating
 
-A small website where friends sign in with Google and rate room images from 1 to 5 on four things:
+A small website where friends sign in with Google and rate room images with one question: **"How good is this interior design?"**, from 1 to 5.
 
-| Parameter | 1 | 5 |
-|---|---|---|
-| **Distortion** | Heavily distorted | No distortion |
-| **Harmony** | Clashing | Cohesive |
-| **Lighting** | Poor | Excellent |
-| **Layout** | Awkward | Well arranged |
-
-5 is always best, so the four averages point the same way and can be combined into an overall score.
+| 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|
+| Very poor | Poor | Okay | Good | Excellent |
 
 - **Friends** sign in with Google, see one image at a time, and rate it. Progress is saved per account, so they can stop anytime and continue later on any device.
 - **You (admin)** upload images on `/admin`, hide images you no longer want rated, and see per-image averages on `/admin/results`, with CSV downloads.
@@ -27,7 +22,7 @@ You'll need accounts on **GitHub**, **Vercel**, **Supabase** and **Google Cloud*
 
 1. Go to [supabase.com](https://supabase.com), create a new project, and save the database password somewhere.
 2. When it's ready, open **SQL Editor → New query**.
-3. Open `supabase/schema.sql` from this repo. Near the bottom, **change `you@gmail.com` to the Google email you'll sign in with.** This makes you the admin.
+3. Open `supabase/schema.sql` from this repo. At the bottom, **change `replace-me@example.invalid` to the Google email you'll sign in with.** This makes you the admin.
 4. Paste the whole file into the editor and click **Run**. You should see "Success". (It's safe to run again later.)
 5. Open **Project Settings → API** (or **API Keys**) and copy:
    - the **Project URL** (`https://xxxx.supabase.co`)
@@ -93,17 +88,21 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
+## Upgrading from the 4-question version
+
+If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layout), run `supabase/migrations/002_single_score.sql` once in the SQL Editor. It replaces the four columns with one `score` column, and existing ratings keep their rounded average. Safe to run more than once.
+
 ## Admin tips
 
 - **Add another admin:** in Supabase SQL Editor run
   `insert into public.admins (email) values ('friend@gmail.com');`
 - **Hide vs delete:** hiding an image stops it being shown to raters but keeps its ratings. To remove an image completely, delete its row in Supabase → Table Editor → `images` (its ratings are deleted with it), and the file under Storage → `images`.
 - **Downloads:**
-  - *Averages CSV:* one row per image, with the count, the four averages and the overall average.
+  - *Averages CSV:* one row per image, with the number of ratings, the average score and the standard deviation.
   - *Raw CSV:* one row per rating, with rater name and email. Use it for your own statistics, e.g. rater agreement.
 - **SQL you can run in Supabase:**
   ```sql
-  select * from image_stats order by overall_avg desc nulls last;
+  select * from image_stats order by avg_score desc nulls last;
   ```
 - **Supabase free projects pause after about a week without activity.** Click *Restore* in the dashboard if the site stops loading data.
 
@@ -111,13 +110,14 @@ npm run dev                  # http://localhost:3000
 
 ```
 supabase/schema.sql          tables, security rules, next_image() picker, image_stats view, storage bucket
+supabase/migrations/         upgrades for databases set up with an earlier version
 src/lib/supabase.ts          Supabase client + helpers
 src/lib/useAuth.ts           session / admin state, Google sign-in, in-app browser check
-src/lib/params.ts            the four rating parameters (labels and descriptions)
+src/lib/scale.ts             the rating question and the 1–5 labels
 src/app/page.tsx             landing + sign in
 src/app/rate/page.tsx        rating screen
 src/app/admin/page.tsx       upload / hide images (admin)
 src/app/admin/results/...    averages table + CSV downloads (admin)
 ```
 
-To change a parameter's wording, edit `src/lib/params.ts`.
+To change the question or the 1–5 labels, edit `src/lib/scale.ts`.

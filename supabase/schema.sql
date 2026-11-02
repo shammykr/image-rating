@@ -3,9 +3,9 @@
 --  Paste this whole file into Supabase → SQL Editor → New query → Run.
 --  It is safe to run more than once.
 --
---  BEFORE RUNNING: change the email in the "admins" section near the
---  bottom to your own Google email. That account will be able to upload
---  images and see results.
+--  BEFORE RUNNING: change replace-me@example.invalid in the "admins"
+--  section at the bottom to your own Google email. That account will be
+--  able to upload images and see results.
 -- =====================================================================
 
 -- ---------- Tables ----------------------------------------------------
@@ -35,10 +35,7 @@ create table if not exists public.ratings (
   id          uuid primary key default gen_random_uuid(),
   image_id    uuid not null references public.images (id) on delete cascade,
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  distortion  smallint not null check (distortion between 1 and 5),  -- 5 = no distortion (best)
-  harmony     smallint not null check (harmony    between 1 and 5),
-  lighting    smallint not null check (lighting   between 1 and 5),
-  layout      smallint not null check (layout     between 1 and 5),
+  score       smallint not null check (score between 1 and 5),   -- 1 = very poor, 5 = excellent
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   unique (image_id, user_id)                      -- one rating per person per image
@@ -46,6 +43,36 @@ create table if not exists public.ratings (
 
 create index if not exists ratings_user_idx  on public.ratings (user_id);
 create index if not exists ratings_image_idx on public.ratings (image_id);
+
+-- ---------- Upgrade from the earlier 4-question version -------------
+-- Does nothing on a fresh install. On a database set up with the old
+-- version, it replaces distortion/harmony/lighting/layout with one
+-- "score" column. Old ratings keep their rounded average as the score.
+
+drop view if exists public.image_stats;
+
+alter table public.ratings add column if not exists score smallint;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'ratings' and column_name = 'distortion'
+  ) then
+    execute 'update public.ratings
+             set score = round((distortion + harmony + lighting + layout) / 4.0)
+             where score is null';
+    alter table public.ratings
+      drop column distortion,
+      drop column harmony,
+      drop column lighting,
+      drop column layout;
+  end if;
+end $$;
+
+alter table public.ratings drop constraint if exists ratings_score_check;
+alter table public.ratings add constraint ratings_score_check check (score between 1 and 5);
+alter table public.ratings alter column score set not null;
 
 -- ---------- Helpers ---------------------------------------------------
 
@@ -154,8 +181,8 @@ $$;
 revoke all on function public.next_image(uuid[]) from public, anon;
 grant execute on function public.next_image(uuid[]) to authenticated;
 
--- Per-image averages (admins only, enforced by the ratings policies below).
-create or replace view public.image_stats
+-- Per-image average score (admins only, enforced by the ratings policies below).
+create view public.image_stats
 with (security_invoker = true)
 as
 select
@@ -164,13 +191,9 @@ select
   i.storage_path,
   i.active,
   i.created_at,
-  count(r.id)::int                         as n_ratings,
-  round(avg(r.distortion), 3)              as distortion_avg,
-  round(avg(r.harmony), 3)                 as harmony_avg,
-  round(avg(r.lighting), 3)                as lighting_avg,
-  round(avg(r.layout), 3)                  as layout_avg,
-  round((avg(r.distortion) + avg(r.harmony) + avg(r.lighting) + avg(r.layout)) / 4, 3)
-                                           as overall_avg
+  count(r.id)::int                  as n_ratings,
+  round(avg(r.score), 3)            as avg_score,
+  round(stddev_samp(r.score), 3)    as stddev_score
 from public.images i
 left join public.ratings r on r.image_id = i.id
 group by i.id;
@@ -249,5 +272,5 @@ create policy "images bucket: admin delete" on storage.objects
 -- Add more lines to give other people admin access.
 
 insert into public.admins (email) values
-  ('you@gmail.com')
+  ('replace-me@example.invalid')
 on conflict (email) do nothing;

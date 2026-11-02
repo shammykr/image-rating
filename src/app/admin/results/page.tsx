@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminGate from "@/components/AdminGate";
 import { fetchAll, getSupabase, imageUrl } from "@/lib/supabase";
-import { PARAMS, type ParamKey } from "@/lib/params";
 
 type Stat = {
   id: string;
@@ -12,16 +11,13 @@ type Stat = {
   active: boolean;
   created_at: string;
   n_ratings: number;
-  distortion_avg: number | null;
-  harmony_avg: number | null;
-  lighting_avg: number | null;
-  layout_avg: number | null;
-  overall_avg: number | null;
+  avg_score: number | null;
+  stddev_score: number | null;
 };
-type Rating = Record<ParamKey, number> & { id: string; image_id: string; user_id: string; created_at: string; updated_at: string };
+type Rating = { id: string; image_id: string; user_id: string; score: number; created_at: string; updated_at: string };
 type Profile = { id: string; email: string | null; full_name: string | null };
 
-type SortKey = "filename" | "n_ratings" | "distortion_avg" | "harmony_avg" | "lighting_avg" | "layout_avg" | "overall_avg";
+type SortKey = "filename" | "n_ratings" | "avg_score" | "stddev_score";
 
 export default function ResultsPage() {
   return (
@@ -38,7 +34,7 @@ function Results() {
   const [ratings, setRatings] = useState<Rating[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [error, setError] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("overall_avg");
+  const [sortKey, setSortKey] = useState<SortKey>("avg_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [showHidden, setShowHidden] = useState(true);
 
@@ -52,7 +48,7 @@ function Results() {
           fetchAll<Rating>((f, t) =>
             sb
               .from("ratings")
-              .select("id, image_id, user_id, distortion, harmony, lighting, layout, created_at, updated_at")
+              .select("id, image_id, user_id, score, created_at, updated_at")
               .order("id")
               .range(f, t),
           ),
@@ -61,11 +57,8 @@ function Results() {
         setStats(
           s.map((x) => ({
             ...x,
-            distortion_avg: num(x.distortion_avg),
-            harmony_avg: num(x.harmony_avg),
-            lighting_avg: num(x.lighting_avg),
-            layout_avg: num(x.layout_avg),
-            overall_avg: num(x.overall_avg),
+            avg_score: num(x.avg_score),
+            stddev_score: num(x.stddev_score),
           })),
         );
         setRatings(r);
@@ -107,24 +100,24 @@ function Results() {
   };
 
   const downloadAverages = () => {
-    const header = ["image_id", "filename", "active", "n_ratings", ...PARAMS.map((p) => `${p.key}_avg`), "overall_avg"];
+    const header = ["image_id", "filename", "active", "n_ratings", "avg_score", "stddev_score"];
     const lines = [...(stats ?? [])]
-      .sort((a, b) => (b.overall_avg ?? -1) - (a.overall_avg ?? -1))
-      .map((s) => [s.id, s.filename, s.active, s.n_ratings, s.distortion_avg, s.harmony_avg, s.lighting_avg, s.layout_avg, s.overall_avg]);
+      .sort((a, b) => (b.avg_score ?? -1) - (a.avg_score ?? -1))
+      .map((s) => [s.id, s.filename, s.active, s.n_ratings, s.avg_score, s.stddev_score]);
     downloadCsv("image_rating_averages.csv", [header, ...lines]);
   };
 
   const downloadRaw = () => {
     const img = new Map((stats ?? []).map((s) => [s.id, s.filename]));
     const prof = new Map(profiles.map((p) => [p.id, p]));
-    const header = ["image_id", "filename", "rater_id", "rater_name", "rater_email", ...PARAMS.map((p) => p.key), "created_at", "updated_at"];
+    const header = ["image_id", "filename", "rater_id", "rater_name", "rater_email", "score", "created_at", "updated_at"];
     const lines = ratings.map((r) => [
       r.image_id,
       img.get(r.image_id) ?? "",
       r.user_id,
       prof.get(r.user_id)?.full_name ?? "",
       prof.get(r.user_id)?.email ?? "",
-      ...PARAMS.map((p) => r[p.key]),
+      r.score,
       r.created_at,
       r.updated_at,
     ]);
@@ -137,8 +130,8 @@ function Results() {
   const cols: { key: SortKey; label: string; numeric: boolean }[] = [
     { key: "filename", label: "Image", numeric: false },
     { key: "n_ratings", label: "Ratings", numeric: true },
-    ...PARAMS.map((p) => ({ key: `${p.key}_avg` as SortKey, label: p.label, numeric: true })),
-    { key: "overall_avg", label: "Overall", numeric: true },
+    { key: "avg_score", label: "Average score", numeric: true },
+    { key: "stddev_score", label: "Std. dev.", numeric: true },
   ];
 
   return (
@@ -190,20 +183,19 @@ function Results() {
                   {!s.active && <span className="ml-1 text-xs text-stone-400">(hidden)</span>}
                 </td>
                 <td className={`px-3 py-2 text-right ${s.n_ratings ? "" : "text-stone-400"}`}>{s.n_ratings}</td>
-                {(["distortion_avg", "harmony_avg", "lighting_avg", "layout_avg", "overall_avg"] as const).map((k) => (
-                  <td key={k} className={`px-3 py-2 text-right ${k === "overall_avg" ? "font-semibold" : ""}`}>
-                    {s[k] == null ? (
-                      <span className="text-stone-400">—</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-2">
-                        {s[k]!.toFixed(2)}
-                        <span className="inline-block h-1.5 w-10 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
-                          <span className="block h-full bg-emerald-600" style={{ width: `${((s[k]! - 1) / 4) * 100}%` }} />
-                        </span>
+                <td className="px-3 py-2 text-right font-semibold">
+                  {s.avg_score == null ? (
+                    <span className="font-normal text-stone-400">—</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2">
+                      {s.avg_score.toFixed(2)}
+                      <span className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+                        <span className="block h-full bg-emerald-600" style={{ width: `${((s.avg_score - 1) / 4) * 100}%` }} />
                       </span>
-                    )}
-                  </td>
-                ))}
+                    </span>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right text-stone-500">{s.stddev_score == null ? "—" : s.stddev_score.toFixed(2)}</td>
               </tr>
             ))}
           </tbody>
