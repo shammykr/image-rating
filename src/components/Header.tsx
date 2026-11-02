@@ -30,6 +30,7 @@ export default function Header({ auth }: { auth: AuthState }) {
             {link("/rate", "Rate")}
             {auth.isAdmin && link("/admin", "Images")}
             {auth.isAdmin && link("/admin/results", "Results")}
+            {auth.isAdmin && link("/admin/raters", "Raters")}
             <button
               onClick={async () => {
                 await signOut();

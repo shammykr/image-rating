@@ -105,6 +105,13 @@ If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layo
 
 - **Add another admin:** in Supabase SQL Editor run
   `insert into public.admins (email) values ('friend@gmail.com');`
+- **Raters page** (`/admin/raters`): who is rating and how. For each person:
+  - progress on the images currently shown to raters, and how often they give each score (their "fingerprint")
+  - **Generous / Tough:** how far, on average, their score is above or below everyone else's average on the same images
+  - **Agreement:** the average size of that gap
+  - ratings per day over the last 14 days
+
+  Generous/Tough and Agreement appear once someone shares at least 3 images with other raters.
 - **Duplicate uploads:** each upload stores a fingerprint (SHA-256) of the original file, and uploading the exact same file again is skipped, even if it's renamed. An edited, cropped or re-saved copy counts as a different file. Images uploaded before this check existed have no fingerprint and aren't compared.
 - **Hide vs delete:** hiding an image stops it being shown to raters but keeps its ratings. To remove an image completely, delete its row in Supabase → Table Editor → `images` (its ratings are deleted with it), and the file under Storage → `images`.
 - **Downloads:**
@@ -128,6 +135,8 @@ src/app/page.tsx             landing + sign in
 src/app/rate/page.tsx        rating screen
 src/app/admin/page.tsx       upload / hide images (admin)
 src/app/admin/results/...    averages table + CSV downloads (admin)
+src/app/admin/raters/page.tsx  raters: podium, score fingerprint, generous/tough, agreement, activity (admin)
+src/lib/raterStats.ts        how the rater numbers are calculated
 ```
 
 To change the question or the 1–5 labels, edit `src/lib/scale.ts`.

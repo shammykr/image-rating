@@ -8,3 +8,15 @@
 body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+:root {
+  --ring-gap: #ffffff;
+  --empty-bar: #e7e5e4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ring-gap: #0c0a09;
+    --empty-bar: #292524;
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import AdminGate from "@/components/AdminGate";
 import Pagination from "@/components/Pagination";
 import { fetchAll, getSupabase, imageUrl } from "@/lib/supabase";
@@ -224,24 +225,12 @@ function Results() {
         }}
       />
 
-      <h2 className="mb-2 mt-8 font-semibold">Raters</h2>
-      {raters.length === 0 ? (
-        <p className="text-sm text-stone-500">No ratings yet.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
-          <table className="w-full text-sm">
-            <tbody>
-              {raters.map((r) => (
-                <tr key={r.id} className="border-b border-stone-100 last:border-0 dark:border-stone-800">
-                  <td className="px-3 py-2">{r.name || "—"}</td>
-                  <td className="px-3 py-2 text-stone-500">{r.email}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{r.n} rated</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <p className="mt-8 text-sm text-stone-500">
+        Who is rating, and how?{" "}
+        <Link href="/admin/raters" className="font-medium text-emerald-700 underline underline-offset-2 dark:text-emerald-400">
+          See the Raters page
+        </Link>
+      </p>
     </div>
   );
 }
