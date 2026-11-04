@@ -7,7 +7,7 @@ import Header from "@/components/Header";
 import Notice, { ConfigError } from "@/components/Notice";
 import { getSupabase, imageUrl } from "@/lib/supabase";
 import { useAuth } from "@/lib/useAuth";
-import { QUESTION, SCALE, labelFor } from "@/lib/scale";
+import { PARAMS, PARAM_COLUMNS, type Scores } from "@/lib/scale";
 import { fetchLeaderboard, standing, standingText, type Standing } from "@/lib/leaderboard";
 
 type Img = { id: string; storage_path: string; filename: string };
@@ -18,7 +18,8 @@ export default function RatePage() {
 
   const [current, setCurrent] = useState<Img | null>(null);
   const [progress, setProgress] = useState({ rated: 0, total: 0 });
-  const [score, setScore] = useState<number | null>(null);
+  const [draft, setDraft] = useState<Scores>({});
+  const [activeRow, setActiveRow] = useState(0);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "done" | "empty" | "error">("loading");
   const [error, setError] = useState("");
@@ -31,9 +32,13 @@ export default function RatePage() {
   const skipped = useRef<string[]>([]);
   const [history, setHistory] = useState<string[]>([]);
 
-  const showImage = (img: Img, existing: number | null = null, isEdit = false) => {
+  const complete = PARAMS.every((p) => draft[p.key]);
+
+  const showImage = (img: Img, existing: Scores = {}, isEdit = false) => {
     setCurrent(img);
-    setScore(existing);
+    setDraft(existing);
+    const firstEmpty = PARAMS.findIndex((p) => !existing[p.key]);
+    setActiveRow(firstEmpty < 0 ? 0 : firstEmpty);
     setEditing(isEdit);
     setImgLoaded(false);
     setStatus("ready");
@@ -77,15 +82,29 @@ export default function RatePage() {
     refreshRank();
   }, [auth.loading, auth.session, auth.configError, router, loadNext, refreshRank]);
 
+  // Set one rating, then move the highlight to the next unanswered row.
+  const setScore = useCallback((row: number, value: number) => {
+    setDraft((d) => {
+      const next = { ...d, [PARAMS[row].key]: value };
+      const after = PARAMS.findIndex((p, i) => i > row && !next[p.key]);
+      const anyEmpty = PARAMS.findIndex((p) => !next[p.key]);
+      setActiveRow(after >= 0 ? after : anyEmpty >= 0 ? anyEmpty : row);
+      return next;
+    });
+  }, []);
+
   const submit = useCallback(async () => {
     const sb = getSupabase();
-    if (!sb || !current || !auth.session || !score || status !== "ready") return;
+    if (!sb || !current || !auth.session || !PARAMS.every((p) => draft[p.key]) || status !== "ready") return;
     setStatus("saving");
     const { error } = await sb.from("ratings").upsert(
       {
         image_id: current.id,
         user_id: auth.session.user.id,
-        score,
+        overall_design: draft.overall_design,
+        color_combination: draft.color_combination,
+        layout_function: draft.layout_function,
+        photo_quality: draft.photo_quality,
       },
       { onConflict: "image_id,user_id" },
     );
@@ -99,7 +118,7 @@ export default function RatePage() {
     setHistory((h) => [...h.filter((id) => id !== current.id), current.id].slice(-50));
     loadNext();
     refreshRank();
-  }, [current, score, auth.session, status, loadNext, refreshRank]);
+  }, [current, draft, auth.session, status, loadNext, refreshRank]);
 
   const skip = useCallback(() => {
     if (!current || status !== "ready") return;
@@ -115,22 +134,28 @@ export default function RatePage() {
     setStatus("loading");
     const [{ data: img }, { data: mine }] = await Promise.all([
       sb.from("images").select("id, storage_path, filename").eq("id", id).maybeSingle(),
-      sb.from("ratings").select("score").eq("image_id", id).eq("user_id", auth.session.user.id).maybeSingle(),
+      sb.from("ratings").select(PARAM_COLUMNS).eq("image_id", id).eq("user_id", auth.session.user.id).maybeSingle(),
     ]);
     setHistory((h) => h.slice(0, -1));
     if (!img) {
       loadNext();
       return;
     }
-    showImage(img as Img, (mine as { score: number } | null)?.score ?? null, true);
+    showImage(img as Img, (mine as Scores | null) ?? {}, true);
   }, [auth.session, history, loadNext]);
 
-  // Keyboard: 1–5 pick a score, Enter submits.
+  // Keyboard: 1–5 rate the highlighted row (then move to the next), ↑/↓ change row, Enter submits.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (status !== "ready" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^[1-5]$/.test(e.key)) {
-        setScore(Number(e.key));
+        setScore(activeRow, Number(e.key));
+        e.preventDefault();
+      } else if (e.key === "ArrowDown") {
+        setActiveRow((r) => Math.min(PARAMS.length - 1, r + 1));
+        e.preventDefault();
+      } else if (e.key === "ArrowUp") {
+        setActiveRow((r) => Math.max(0, r - 1));
         e.preventDefault();
       } else if (e.key === "Enter") {
         submit();
@@ -139,7 +164,7 @@ export default function RatePage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [status, submit]);
+  }, [status, submit, activeRow, setScore]);
 
   const pct = progress.total ? Math.round((progress.rated / progress.total) * 100) : 0;
 
@@ -210,28 +235,45 @@ export default function RatePage() {
             </Link>
           )}
 
-          <h3 className="mt-2 text-lg font-semibold">{QUESTION}</h3>
-          <div className="mt-3 grid grid-cols-5 gap-2">
-            {SCALE.map((s) => (
-              <button
-                key={s.value}
-                aria-label={`${s.value} – ${s.label}`}
-                aria-pressed={score === s.value}
-                onClick={() => setScore(s.value)}
-                className={`flex flex-col items-center rounded-xl border px-1 py-3 transition-colors ${
-                  score === s.value
-                    ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-900"
-                    : "border-stone-200 hover:border-emerald-600 dark:border-stone-700"
-                }`}
-              >
-                <span className="text-xl font-bold">{s.value}</span>
-                <span className={`mt-0.5 text-[11px] leading-tight ${score === s.value ? "" : "text-stone-500 dark:text-stone-400"}`}>
-                  {s.label}
-                </span>
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 h-5 text-center text-sm text-stone-500">{score ? `You picked ${score} – ${labelFor(score)}` : ""}</p>
+          {PARAMS.map((p, i) => (
+            <div
+              key={p.key}
+              onClick={() => setActiveRow(i)}
+              className={`-mx-2 mb-1 rounded-xl border px-2 py-2 ${
+                i === activeRow ? "border-stone-200 bg-stone-50 dark:border-stone-700 dark:bg-stone-800/60" : "border-transparent"
+              }`}
+            >
+              <div className="flex items-baseline justify-between">
+                <h3 className="font-semibold">{p.label}</h3>
+                {draft[p.key] && <span className="text-xs text-stone-500">{draft[p.key]} / 5</span>}
+              </div>
+              <p className="mb-1.5 text-xs text-stone-500 dark:text-stone-400">{p.help}</p>
+              <div className="grid grid-cols-5 gap-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    aria-label={`${p.label} ${n}`}
+                    aria-pressed={draft[p.key] === n}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setScore(i, n);
+                    }}
+                    className={`rounded-lg border py-2 font-semibold transition-colors ${
+                      draft[p.key] === n
+                        ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-900"
+                        : "border-stone-200 hover:border-emerald-600 dark:border-stone-700"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1 flex justify-between text-[11px] text-stone-500 dark:text-stone-400">
+                <span>1 · {p.low}</span>
+                <span>{p.high} · 5</span>
+              </div>
+            </div>
+          ))}
 
           <div className="mt-4 flex gap-2">
             {history.length > 0 && (
@@ -248,7 +290,7 @@ export default function RatePage() {
             </button>
             <button
               onClick={submit}
-              disabled={!score || status !== "ready"}
+              disabled={!complete || status !== "ready"}
               className="flex-1 rounded-xl bg-emerald-700 px-4 py-2.5 font-semibold text-white disabled:opacity-40 dark:bg-emerald-400 dark:text-stone-900"
             >
               {status === "saving" ? "Saving…" : editing ? "Update & next" : "Submit & next"}
@@ -256,7 +298,7 @@ export default function RatePage() {
           </div>
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
           <p className="mt-3 hidden text-xs text-stone-400 lg:block">
-            Keys: 1–5 pick a score · Enter submits
+            Keys: 1–5 rate the highlighted row · ↑ ↓ move · Enter submits
           </p>
         </div>
       </div>

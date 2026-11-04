@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import { ConfigError } from "@/components/Notice";
 import { isInAppBrowser, signInWithGoogle, useAuth } from "@/lib/useAuth";
-import { QUESTION, SCALE } from "@/lib/scale";
+import { PARAMS } from "@/lib/scale";
 
 export default function Home() {
   const auth = useAuth();
@@ -40,17 +40,16 @@ export default function Home() {
           <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
             <h1 className="text-2xl font-bold tracking-tight">Help rate interior designs</h1>
             <p className="mt-2 text-stone-500 dark:text-stone-400">
-              You&apos;ll see one room at a time and answer one question:
+              You&apos;ll see one room at a time and score it from 1 (worst) to 5 (best) on four things:
             </p>
-            <p className="mt-4 font-semibold">{QUESTION}</p>
-            <div className="mt-2 grid grid-cols-5 gap-1.5 text-center text-xs">
-              {SCALE.map((s) => (
-                <div key={s.value} className="rounded-lg border border-stone-200 px-1 py-1.5 dark:border-stone-700">
-                  <div className="text-base font-semibold">{s.value}</div>
-                  <div className="text-stone-500 dark:text-stone-400">{s.label}</div>
-                </div>
+            <ul className="mt-4 space-y-1.5 text-sm">
+              {PARAMS.map((p) => (
+                <li key={p.key}>
+                  <span className="font-semibold">{p.label}</span>
+                  <span className="text-stone-500 dark:text-stone-400"> — {p.help}</span>
+                </li>
               ))}
-            </div>
+            </ul>
             <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
               Rate as many as you like. Your progress is saved, so you can stop anytime and continue later on any device.
             </p>

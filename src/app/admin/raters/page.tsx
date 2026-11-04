@@ -59,13 +59,14 @@ function Raters() {
       try {
         const [r, p, imgs] = await Promise.all([
           fetchAll<RatingRow>((f, t) =>
-            sb.from("ratings").select("image_id, user_id, score, created_at, updated_at").order("id").range(f, t),
+            sb.from("ratings").select("image_id, user_id, score:overall_design, created_at, updated_at").order("id").range(f, t),
           ),
           fetchAll<ProfileRow>((f, t) => sb.from("profiles").select("id, email, full_name, created_at").order("id").range(f, t)),
           fetchAll<{ id: string }>((f, t) => sb.from("images").select("id").eq("active", true).order("id").range(f, t)),
         ]);
         setProfiles(p);
         setActiveIds(new Set(imgs.map((i) => i.id)));
+        // Rater stats are based on the Overall design score (returned as "score").
         setRatings(r);
       } catch (e) {
         setError((e as { message?: string })?.message ?? String(e));
@@ -247,7 +248,7 @@ function RaterRow({ s, rank, activeTotal }: { s: RaterStat; rank: number | null;
       <div className="col-span-2 md:col-span-1">
         <Fingerprint dist={s.dist} />
         <p className="mt-1 text-xs text-stone-500">
-          {s.count} rating{s.count === 1 ? "" : "s"}, average {s.mean!.toFixed(1)}
+          {s.count} rating{s.count === 1 ? "" : "s"}, average overall {s.mean!.toFixed(1)}
         </p>
       </div>
 
@@ -266,7 +267,7 @@ function Fingerprint({ dist }: { dist: number[] }) {
   const total = dist.reduce((a, b) => a + b, 0);
   const desc = dist.map((n, i) => `${n} × ${i + 1}`).join(", ");
   return (
-    <div className="flex h-12 items-end gap-1" role="img" aria-label={`Scores given: ${desc}`}>
+    <div className="flex h-12 items-end gap-1" role="img" aria-label={`Overall design scores given: ${desc}`}>
       {dist.map((n, i) => (
         <div key={i} className="flex h-full w-7 flex-col items-center justify-end" title={`${i + 1} – ${SCALE[i].label}: ${n} (${total ? Math.round((n / total) * 100) : 0}%)`}>
           <div
@@ -325,7 +326,7 @@ function Lean({ s }: { s: RaterStat }) {
 function ScoreKey() {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-500">
-      <span>Score colours:</span>
+      <span>Overall design scores (used for all stats on this page):</span>
       {SCALE.map((s, i) => (
         <span key={s.value} className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ background: SCORE_COLORS[i] }} />

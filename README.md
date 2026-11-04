@@ -1,10 +1,15 @@
 # Interior Image Rating
 
-A small website where friends sign in with Google and rate room images with one question: **"How good is this interior design?"**, from 1 to 5.
+A small website where friends sign in with Google and rate room images from 1 (worst) to 5 (best) on four things:
 
-| 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|
-| Very poor | Poor | Okay | Good | Excellent |
+| Rating | Question | 1 | 5 |
+|---|---|---|---|
+| **Overall design** | How good is the room’s design as a whole? | Very poor | Excellent |
+| **Color combination** | Do the colors and materials work well together? | Clashing | Harmonious |
+| **Layout and function** | Is the furniture well placed and the space practical to use? | Awkward | Well planned |
+| **Photo quality** | Is the photo itself sharp, well lit and well framed? | Very poor | Excellent |
+
+All four are required before a rating can be submitted.
 
 - **Friends** sign in with Google, see one image at a time, and rate it. Progress is saved per account, so they can stop anytime and continue later on any device.
 - **You (admin)** upload images on `/admin`, hide images you no longer want rated, and see per-image averages on `/admin/results`, with CSV downloads.
@@ -97,6 +102,7 @@ If your database was set up with an earlier version of `schema.sql`, run these o
 | `supabase/migrations/002_single_score.sql` | Replaces the old four rating columns with one `score` (only needed if you set up the 4-question version) |
 | `supabase/migrations/003_duplicate_check.sql` | Stops the same image file from being uploaded twice |
 | `supabase/migrations/004_leaderboard.sql` | Adds the public leaderboard and the "show my name" setting |
+| `supabase/migrations/005_four_ratings.sql` | Switches to the four ratings above. **Deletes all existing ratings** (download the raw CSV first if you want a copy). Images are kept |
 
 ### Details: 4-question version
 
@@ -108,7 +114,7 @@ If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layo
   `insert into public.admins (email) values ('friend@gmail.com');`
 - **Leaderboard** (`/leaderboard`, everyone signed in): ranking by number of ratings, first name + last initial only, never emails or scores. Each person can switch off "Show my name on the leaderboard" to appear as "Anonymous rater". The rating page also shows a short line like "You're #4 of 9. 6 more ratings to pass Hannah K."
 - **Raters page** (`/admin/raters`): who is rating and how. For each person:
-  - progress on the images currently shown to raters, and how often they give each score (their "fingerprint")
+  - progress on the images currently shown to raters, and how often they give each Overall design score (their "fingerprint"); all stats on this page use the Overall design rating
   - **Generous / Tough:** how far, on average, their score is above or below everyone else's average on the same images
   - **Agreement:** the average size of that gap
   - ratings per day over the last 14 days
@@ -117,7 +123,7 @@ If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layo
 - **Duplicate uploads:** each upload stores a fingerprint (SHA-256) of the original file, and uploading the exact same file again is skipped, even if it's renamed. An edited, cropped or re-saved copy counts as a different file. Images uploaded before this check existed have no fingerprint and aren't compared.
 - **Hide vs delete:** hiding an image stops it being shown to raters but keeps its ratings. To remove an image completely, delete its row in Supabase → Table Editor → `images` (its ratings are deleted with it), and the file under Storage → `images`.
 - **Downloads:**
-  - *Averages CSV:* one row per image, with the number of ratings, the average score and the standard deviation.
+  - *Averages CSV:* one row per image: number of ratings, then the average and standard deviation of each of the four ratings.
   - *Raw CSV:* one row per rating, with rater name and email. Use it for your own statistics, e.g. rater agreement.
 - **SQL you can run in Supabase:**
   ```sql
@@ -132,7 +138,7 @@ supabase/schema.sql          tables, security rules, next_image() picker, image_
 supabase/migrations/         upgrades for databases set up with an earlier version
 src/lib/supabase.ts          Supabase client + helpers
 src/lib/useAuth.ts           session / admin state, Google sign-in, in-app browser check
-src/lib/scale.ts             the rating question and the 1–5 labels
+src/lib/scale.ts             the four ratings: names, questions and 1/5 labels
 src/app/page.tsx             landing + sign in
 src/app/rate/page.tsx        rating screen
 src/app/admin/page.tsx       upload / hide images (admin)
@@ -143,4 +149,4 @@ src/app/admin/raters/page.tsx  raters: podium, score fingerprint, generous/tough
 src/lib/raterStats.ts        how the rater numbers are calculated
 ```
 
-To change the question or the 1–5 labels, edit `src/lib/scale.ts`.
+To change the wording of the four ratings, edit `src/lib/scale.ts` (the database column names stay the same).
