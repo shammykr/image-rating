@@ -165,7 +165,7 @@ export default function RatePage() {
     body = (
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div>
-          <div className="relative flex h-[55vh] items-center justify-center overflow-hidden rounded-2xl bg-stone-900 lg:h-[calc(100vh-150px)] lg:max-h-[780px]">
+          <div className="relative flex h-[55vh] items-center justify-center overflow-hidden rounded-2xl bg-stone-100 dark:bg-stone-800 lg:h-[calc(100vh-150px)] lg:max-h-[780px]">
             <img
               key={current.id}
               src={imageUrl(current.storage_path)}
@@ -174,10 +174,10 @@ export default function RatePage() {
               ref={(el) => {
                 if (el?.complete && el.naturalWidth) setImgLoaded(true);
               }}
-              className={`max-h-full max-w-full object-contain transition-opacity duration-200 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
+              className={`h-full w-full object-contain transition-opacity duration-200 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
             />
             {(!imgLoaded || status === "loading") && (
-              <div className="absolute inset-0 flex items-center justify-center text-sm text-stone-400">Loading image…</div>
+              <div className="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Loading image…</div>
             )}
           </div>
           {editing && <p className="mt-2 text-sm text-stone-500">Changing your earlier rating</p>}
