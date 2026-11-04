@@ -23,6 +23,9 @@ export default function RatePage() {
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "done" | "empty" | "error">("loading");
   const [error, setError] = useState("");
   const [imgLoaded, setImgLoaded] = useState(false);
+  // The image's real pixel size, so it is never enlarged more than 2x (beyond that it looks pixelated).
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const MAX_ZOOM = 2;
   const [rankInfo, setRankInfo] = useState<Standing | null>(null);
 
   const skipped = useRef<string[]>([]);
@@ -170,10 +173,18 @@ export default function RatePage() {
               key={current.id}
               src={imageUrl(current.storage_path)}
               alt="Room to rate"
-              onLoad={() => setImgLoaded(true)}
-              ref={(el) => {
-                if (el?.complete && el.naturalWidth) setImgLoaded(true);
+              onLoad={(e) => {
+                const el = e.currentTarget;
+                setNatural({ w: el.naturalWidth, h: el.naturalHeight });
+                setImgLoaded(true);
               }}
+              ref={(el) => {
+                if (el?.complete && el.naturalWidth) {
+                  setNatural((n) => (n && n.w === el.naturalWidth && n.h === el.naturalHeight ? n : { w: el.naturalWidth, h: el.naturalHeight }));
+                  setImgLoaded(true);
+                }
+              }}
+              style={natural ? { maxWidth: natural.w * MAX_ZOOM, maxHeight: natural.h * MAX_ZOOM } : undefined}
               className={`h-full w-full object-contain transition-opacity duration-200 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
             />
             {(!imgLoaded || status === "loading") && (
