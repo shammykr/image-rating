@@ -14,12 +14,13 @@ type Stat = {
   active: boolean;
   created_at: string;
   n_ratings: number;
+  median_seconds: number | null;
   metadata: Record<string, string> | null;
 } & Record<`${ParamKey}_avg` | `${ParamKey}_sd`, number | null>;
-type Rating = { id: string; image_id: string; user_id: string; created_at: string; updated_at: string } & Record<ParamKey, number>;
+type Rating = { id: string; image_id: string; user_id: string; created_at: string; updated_at: string; duration_ms: number | null } & Record<ParamKey, number>;
 type Profile = { id: string; email: string | null; full_name: string | null };
 
-type SortKey = "filename" | "n_ratings" | `${ParamKey}_avg`;
+type SortKey = "filename" | "n_ratings" | "median_seconds" | `${ParamKey}_avg`;
 
 export default function ResultsPage() {
   return (
@@ -52,7 +53,7 @@ function Results() {
           fetchAll<Rating>((f, t) =>
             sb
               .from("ratings")
-              .select("id, image_id, user_id, overall_design, color_combination, layout_function, photo_quality, created_at, updated_at")
+              .select("id, image_id, user_id, overall_design, color_combination, layout_function, photo_quality, duration_ms, created_at, updated_at")
               .order("id")
               .range(f, t),
           ),
@@ -60,7 +61,7 @@ function Results() {
         ]);
         setStats(
           s.map((x) => {
-            const out = { ...x } as Stat;
+            const out = { ...x, median_seconds: num(x.median_seconds) } as Stat;
             for (const p of PARAMS) {
               out[`${p.key}_avg`] = num(x[`${p.key}_avg`]);
               out[`${p.key}_sd`] = num(x[`${p.key}_sd`]);
@@ -124,7 +125,7 @@ function Results() {
 
   const downloadAverages = () => {
     const keys = metaKeys();
-    const header = ["image_id", "filename", "active", "n_ratings", ...PARAMS.flatMap((p) => [`${p.key}_avg`, `${p.key}_sd`]), ...metaHeader(keys)];
+    const header = ["image_id", "filename", "active", "n_ratings", "median_seconds", ...PARAMS.flatMap((p) => [`${p.key}_avg`, `${p.key}_sd`]), ...metaHeader(keys)];
     const lines = [...(stats ?? [])]
       .sort((a, b) => (b.overall_design_avg ?? -1) - (a.overall_design_avg ?? -1))
       .map((s) => [
@@ -132,6 +133,7 @@ function Results() {
         s.filename,
         s.active,
         s.n_ratings,
+        s.median_seconds,
         ...PARAMS.flatMap((p) => [s[`${p.key}_avg`], s[`${p.key}_sd`]]),
         ...metaValues(keys, s),
       ]);
@@ -142,7 +144,7 @@ function Results() {
     const keys = metaKeys();
     const img = new Map((stats ?? []).map((s) => [s.id, s]));
     const prof = new Map(profiles.map((p) => [p.id, p]));
-    const header = ["image_id", "filename", "rater_id", "rater_name", "rater_email", ...PARAMS.map((p) => p.key), "created_at", "updated_at", ...metaHeader(keys)];
+    const header = ["image_id", "filename", "rater_id", "rater_name", "rater_email", ...PARAMS.map((p) => p.key), "seconds_taken", "created_at", "updated_at", ...metaHeader(keys)];
     const lines = ratings.map((r) => [
       r.image_id,
       img.get(r.image_id)?.filename ?? "",
@@ -150,6 +152,7 @@ function Results() {
       prof.get(r.user_id)?.full_name ?? "",
       prof.get(r.user_id)?.email ?? "",
       ...PARAMS.map((p) => r[p.key]),
+      r.duration_ms == null ? "" : (r.duration_ms / 1000).toFixed(1),
       r.created_at,
       r.updated_at,
       ...metaValues(keys, img.get(r.image_id)),
@@ -164,6 +167,7 @@ function Results() {
     { key: "filename", label: "Image", numeric: false },
     { key: "n_ratings", label: "Ratings", numeric: true },
     ...PARAMS.map((p) => ({ key: `${p.key}_avg` as SortKey, label: p.label, numeric: true })),
+    { key: "median_seconds", label: "Median time", numeric: true },
   ];
 
   return (
@@ -240,6 +244,9 @@ function Results() {
                     </td>
                   );
                 })}
+                <td className={`px-3 py-2 text-right ${s.median_seconds == null ? "text-stone-400" : ""}`}>
+                  {s.median_seconds == null ? "—" : `${s.median_seconds.toFixed(1)} s`}
+                </td>
               </tr>
             ))}
           </tbody>

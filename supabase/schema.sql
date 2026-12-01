@@ -41,6 +41,7 @@ create table if not exists public.ratings (
   color_combination  smallint not null check (color_combination  between 1 and 5),
   layout_function    smallint not null check (layout_function    between 1 and 5),
   photo_quality      smallint not null check (photo_quality      between 1 and 5),
+  duration_ms        integer check (duration_ms >= 0),  -- time the image was on screen before Submit (tab hidden = paused)
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   unique (image_id, user_id)                      -- one rating per person per image
@@ -58,6 +59,15 @@ alter table public.images add column if not exists content_hash text;
 create unique index if not exists images_content_hash_key
   on public.images (content_hash)
   where content_hash is not null;
+
+-- ---------- Rating time ----------------------------------------------
+-- How long each image was on screen before the rater submitted, in
+-- milliseconds (paused while the browser tab is hidden). Empty for
+-- ratings saved before this was added.
+
+alter table public.ratings add column if not exists duration_ms integer;
+alter table public.ratings drop constraint if exists ratings_duration_ms_check;
+alter table public.ratings add constraint ratings_duration_ms_check check (duration_ms >= 0);
 
 -- ---------- Image metadata -------------------------------------------
 -- Extra columns per image (room type, source, author, license, title…),
@@ -245,7 +255,9 @@ select
   round(stddev_samp(r.overall_design), 3)         as overall_design_sd,
   round(stddev_samp(r.color_combination), 3)      as color_combination_sd,
   round(stddev_samp(r.layout_function), 3)        as layout_function_sd,
-  round(stddev_samp(r.photo_quality), 3)          as photo_quality_sd
+  round(stddev_samp(r.photo_quality), 3)          as photo_quality_sd,
+  round((percentile_cont(0.5) within group (order by r.duration_ms) / 1000.0)::numeric, 1)
+                                                  as median_seconds
 from public.images i
 left join public.ratings r on r.image_id = i.id
 group by i.id;

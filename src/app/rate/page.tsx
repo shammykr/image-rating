@@ -39,6 +39,15 @@ export default function RatePage() {
   const [rankInfo, setRankInfo] = useState<Standing | null>(null);
 
   const skipped = useRef<string[]>([]);
+
+  // Time the image is on screen before Submit: starts once the image has loaded,
+  // pauses while the browser tab is hidden. Saved with the rating as duration_ms.
+  const timer = useRef<{ running: boolean; acc: number; since: number | null }>({ running: false, acc: 0, since: null });
+  const elapsedMs = () => {
+    const t = timer.current;
+    if (!t.running) return null;
+    return Math.round(t.acc + (t.since != null ? performance.now() - t.since : 0));
+  };
   const [history, setHistory] = useState<string[]>([]);
 
   const complete = PARAMS.every((p) => draft[p.key]);
@@ -121,6 +130,7 @@ export default function RatePage() {
         color_combination: draft.color_combination,
         layout_function: draft.layout_function,
         photo_quality: draft.photo_quality,
+        duration_ms: elapsedMs(),
       },
       { onConflict: "image_id,user_id" },
     );
@@ -164,6 +174,29 @@ export default function RatePage() {
       true,
     );
   }, [auth.session, history, loadNext]);
+
+  // Start a fresh timer for each image once it has loaded.
+  useEffect(() => {
+    timer.current = imgLoaded && current
+      ? { running: true, acc: 0, since: document.hidden ? null : performance.now() }
+      : { running: false, acc: 0, since: null };
+  }, [imgLoaded, current]);
+
+  // Pause the timer while the tab is hidden, resume when it is visible again.
+  useEffect(() => {
+    const onVisibility = () => {
+      const t = timer.current;
+      if (!t.running) return;
+      if (document.hidden) {
+        if (t.since != null) t.acc += performance.now() - t.since;
+        t.since = null;
+      } else if (t.since == null) {
+        t.since = performance.now();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   // Keyboard: 1–5 rate the highlighted row (then move to the next), ↑/↓ change row, Enter submits.
   useEffect(() => {

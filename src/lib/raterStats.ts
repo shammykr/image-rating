@@ -1,4 +1,11 @@
-export type RatingRow = { image_id: string; user_id: string; score: number; created_at: string; updated_at: string };
+export type RatingRow = {
+  image_id: string;
+  user_id: string;
+  score: number;
+  created_at: string;
+  updated_at: string;
+  duration_ms?: number | null; // time on screen before Submit; missing for older ratings
+};
 export type ProfileRow = { id: string; email: string | null; full_name: string | null; created_at?: string };
 
 export type RaterStat = {
@@ -15,7 +22,54 @@ export type RaterStat = {
   lastActive: string | null; // ISO
   activity: number[]; // ratings per day, last 14 days, oldest first
   joined: string | null;
+  medianSec: number | null; // typical seconds per image
+  totalSec: number; // sum of the times we know or estimated
+  timedExact: number; // ratings with a measured time
+  timedEstimated: number; // ratings whose time was estimated from the gap to the previous rating
 };
+
+/** Gaps longer than this between two ratings are treated as a break, not rating time. */
+export const MAX_GAP_SEC = 5 * 60;
+/** A rater whose median is below this (with at least FAST_MIN_RATINGS timed ratings) is flagged as very fast. */
+export const FAST_SEC = 3;
+export const FAST_MIN_RATINGS = 10;
+
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+}
+
+/** Seconds per rating: the measured time when there is one, else the gap since the person's previous rating (if not a break). */
+export function ratingTimes(mine: RatingRow[]): { seconds: number[]; exact: number; estimated: number } {
+  const sorted = [...mine].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const seconds: number[] = [];
+  let exact = 0;
+  let estimated = 0;
+  sorted.forEach((r, i) => {
+    if (r.duration_ms != null) {
+      seconds.push(r.duration_ms / 1000);
+      exact++;
+    } else if (i > 0) {
+      const gap = (new Date(r.created_at).getTime() - new Date(sorted[i - 1].created_at).getTime()) / 1000;
+      if (gap > 0 && gap <= MAX_GAP_SEC) {
+        seconds.push(gap);
+        estimated++;
+      }
+    }
+  });
+  return { seconds, exact, estimated };
+}
+
+export function formatDuration(sec: number | null): string {
+  if (sec == null) return "—";
+  if (sec < 60) return `${sec < 10 ? sec.toFixed(1) : Math.round(sec)} s`;
+  const m = Math.round(sec / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return `${h} h ${m % 60} min`;
+}
 
 const DAY = 86_400_000;
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -78,6 +132,7 @@ export function computeRaterStats(
       if (idx !== undefined) activity[idx]++;
     }
 
+    const times = ratingTimes(mine);
     return {
       id,
       name: p?.full_name || "",
@@ -92,6 +147,10 @@ export function computeRaterStats(
       lastActive: last,
       activity,
       joined: p?.created_at ?? null,
+      medianSec: median(times.seconds),
+      totalSec: times.seconds.reduce((a, b) => a + b, 0),
+      timedExact: times.exact,
+      timedEstimated: times.estimated,
     };
   });
 }

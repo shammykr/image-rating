@@ -12,18 +12,25 @@ import {
   generosityLabel,
   initials,
   timeAgo,
+  formatDuration,
+  median,
+  ratingTimes,
+  FAST_SEC,
+  FAST_MIN_RATINGS,
   type ProfileRow,
   type RaterStat,
   type RatingRow,
 } from "@/lib/raterStats";
 
-type SortKey = "count" | "recent" | "generous" | "tough" | "agreement";
+type SortKey = "count" | "recent" | "generous" | "tough" | "agreement" | "fastest" | "slowest";
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "count", label: "Most ratings" },
   { key: "recent", label: "Most recently active" },
   { key: "agreement", label: "Closest to others" },
   { key: "generous", label: "Most generous" },
   { key: "tough", label: "Toughest" },
+  { key: "fastest", label: "Fastest per image" },
+  { key: "slowest", label: "Slowest per image" },
 ];
 
 // One colour per score, from 1 (rose) through 3 (neutral) to 5 (green). Used everywhere scores appear.
@@ -59,7 +66,7 @@ function Raters() {
       try {
         const [r, p, imgs] = await Promise.all([
           fetchAll<RatingRow>((f, t) =>
-            sb.from("ratings").select("image_id, user_id, score:overall_design, created_at, updated_at").order("id").range(f, t),
+            sb.from("ratings").select("image_id, user_id, score:overall_design, duration_ms, created_at, updated_at").order("id").range(f, t),
           ),
           fetchAll<ProfileRow>((f, t) => sb.from("profiles").select("id, email, full_name, created_at").order("id").range(f, t)),
           fetchAll<{ id: string }>((f, t) => sb.from("images").select("id").eq("active", true).order("id").range(f, t)),
@@ -102,6 +109,10 @@ function Raters() {
           return nullsLast(judged(a) ? a.bias : null, judged(b) ? b.bias : null, 1);
         case "agreement":
           return nullsLast(judged(a) ? a.agreement : null, judged(b) ? b.agreement : null, 1);
+        case "fastest":
+          return nullsLast(a.medianSec, b.medianSec, 1);
+        case "slowest":
+          return nullsLast(a.medianSec, b.medianSec, -1);
         default:
           return b.count - a.count || (b.lastActive ?? "").localeCompare(a.lastActive ?? "");
       }
@@ -116,6 +127,9 @@ function Raters() {
   const activeThisWeek = active.filter((s) => (s.lastActive ?? "") >= weekAgo).length;
   const notStarted = stats.length - active.length;
   const podium = [...active].sort((a, b) => b.count - a.count).slice(0, 3);
+  const overallMedian = median(
+    [...new Set(ratings.map((r) => r.user_id))].flatMap((uid) => ratingTimes(ratings.filter((r) => r.user_id === uid)).seconds),
+  );
 
   const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -136,7 +150,7 @@ function Raters() {
                 , and {notStarted} signed in but {notStarted === 1 ? "hasn't" : "haven't"} started
               </>
             )}
-            .
+            .{overallMedian != null && <> A typical image takes {formatDuration(overallMedian)} to rate.</>}
           </>
         )}
       </p>
@@ -240,6 +254,7 @@ function RaterRow({ s, rank, activeTotal }: { s: RaterStat; rank: number | null;
           </p>
           {s.name && <p className="truncate text-xs text-stone-500">{s.email}</p>}
           <p className="text-xs text-stone-500">Active {timeAgo(s.lastActive).toLowerCase()}</p>
+          <TimeLine s={s} />
         </div>
       </div>
 
@@ -320,6 +335,28 @@ function Lean({ s }: { s: RaterStat }) {
           : `${agreementLabel(s.agreement)}, off by ${s.agreement.toFixed(1)} on average`}
       </p>
     </div>
+  );
+}
+
+/** "12 s per image, 29 min in total" — exact when measured, marked "estimated" when based on gaps between ratings. */
+function TimeLine({ s }: { s: RaterStat }) {
+  if (s.medianSec == null) return <p className="text-xs text-stone-400">Time per image: not enough data yet</p>;
+  const timed = s.timedExact + s.timedEstimated;
+  const fast = s.medianSec < FAST_SEC && timed >= FAST_MIN_RATINGS;
+  const estimated = s.timedEstimated > 0;
+  return (
+    <>
+      <p className="text-xs text-stone-500" title={`${s.timedExact} measured, ${s.timedEstimated} estimated from the gap between ratings (breaks over 5 min ignored)`}>
+        <span className="font-semibold text-stone-700 dark:text-stone-300">{formatDuration(s.medianSec)}</span> per image,{" "}
+        {formatDuration(s.totalSec)} in total
+        {estimated && <span className="text-stone-400">{s.timedExact ? " (partly estimated)" : " (estimated)"}</span>}
+      </p>
+      {fast && (
+        <p className="mt-1 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          Very fast: check for careless rating
+        </p>
+      )}
+    </>
   );
 }
 
