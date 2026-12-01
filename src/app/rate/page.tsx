@@ -8,9 +8,18 @@ import Notice, { ConfigError } from "@/components/Notice";
 import { getSupabase, imageUrl } from "@/lib/supabase";
 import { useAuth } from "@/lib/useAuth";
 import { PARAMS, PARAM_COLUMNS, type Scores } from "@/lib/scale";
+import { licenseLabel } from "@/lib/csv";
 import { fetchLeaderboard, standing, standingText, type Standing } from "@/lib/leaderboard";
 
-type Img = { id: string; storage_path: string; filename: string };
+type Img = {
+  id: string;
+  storage_path: string;
+  filename: string;
+  // Photo credit from the image's metadata (shown under the photo; the title is not shown, to avoid biasing raters).
+  author?: string | null;
+  license?: string | null;
+  source?: string | null;
+};
 
 export default function RatePage() {
   const auth = useAuth();
@@ -61,7 +70,14 @@ export default function RatePage() {
       setStatus((row?.total_count ?? 0) === 0 ? "empty" : "done");
       return;
     }
-    showImage({ id: row.id, storage_path: row.storage_path, filename: row.filename });
+    showImage({
+      id: row.id,
+      storage_path: row.storage_path,
+      filename: row.filename,
+      author: row.photo_author,
+      license: row.photo_license,
+      source: row.photo_source,
+    });
   }, []);
 
   // Leaderboard position, refreshed on load and after each saved rating. Failures are ignored (it's a nice-to-have).
@@ -133,7 +149,7 @@ export default function RatePage() {
     if (!sb || !id || !auth.session) return;
     setStatus("loading");
     const [{ data: img }, { data: mine }] = await Promise.all([
-      sb.from("images").select("id, storage_path, filename").eq("id", id).maybeSingle(),
+      sb.from("images").select("id, storage_path, filename, metadata").eq("id", id).maybeSingle(),
       sb.from("ratings").select(PARAM_COLUMNS).eq("image_id", id).eq("user_id", auth.session.user.id).maybeSingle(),
     ]);
     setHistory((h) => h.slice(0, -1));
@@ -141,7 +157,12 @@ export default function RatePage() {
       loadNext();
       return;
     }
-    showImage(img as Img, (mine as Scores | null) ?? {}, true);
+    const meta = ((img as { metadata?: Record<string, string> }).metadata ?? {}) as Record<string, string>;
+    showImage(
+      { id: img.id, storage_path: img.storage_path, filename: img.filename, author: meta.author, license: meta.license, source: meta.source_page },
+      (mine as Scores | null) ?? {},
+      true,
+    );
   }, [auth.session, history, loadNext]);
 
   // Keyboard: 1–5 rate the highlighted row (then move to the next), ↑/↓ change row, Enter submits.
@@ -216,6 +237,30 @@ export default function RatePage() {
               <div className="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Loading image…</div>
             )}
           </div>
+          {current.author && (
+            <p className="mt-2 text-xs text-stone-500">
+              Photo:{" "}
+              {current.source && /^https?:\/\//.test(current.source) ? (
+                <a href={current.source} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                  {current.author}
+                </a>
+              ) : (
+                current.author
+              )}
+              {current.license && (
+                <>
+                  ,{" "}
+                  {/^https?:\/\//.test(current.license) ? (
+                    <a href={current.license} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                      {licenseLabel(current.license)}
+                    </a>
+                  ) : (
+                    current.license
+                  )}
+                </>
+              )}
+            </p>
+          )}
           {editing && <p className="mt-2 text-sm text-stone-500">Changing your earlier rating</p>}
         </div>
 

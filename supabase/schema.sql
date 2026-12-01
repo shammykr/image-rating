@@ -29,6 +29,7 @@ create table if not exists public.images (
   filename      text not null,
   active        boolean not null default true,   -- hidden images are not shown to raters
   content_hash  text,                            -- SHA-256 of the original file, to block duplicate uploads
+  metadata      jsonb not null default '{}'::jsonb, -- extra info imported from a CSV (room type, source, author, license…)
   created_at    timestamptz not null default now()
 );
 
@@ -57,6 +58,13 @@ alter table public.images add column if not exists content_hash text;
 create unique index if not exists images_content_hash_key
   on public.images (content_hash)
   where content_hash is not null;
+
+-- ---------- Image metadata -------------------------------------------
+-- Extra columns per image (room type, source, author, license, title…),
+-- imported from a CSV on the Images page and matched by file name.
+-- Included in the CSV downloads.
+
+alter table public.images add column if not exists metadata jsonb not null default '{}'::jsonb;
 
 -- ---------- Upgrade to the four ratings ------------------------------
 -- Does nothing on a fresh install or a database already on four ratings.
@@ -161,13 +169,19 @@ create trigger on_auth_user_created
 -- an active image they haven't rated, with the fewest ratings overall
 -- (ties broken at random). Images in `skip` are only offered last.
 -- Always returns exactly one row; id is null when nothing is left.
-create or replace function public.next_image(skip uuid[] default '{}')
+-- Also returns the photo credit (author, license, source page) from the
+-- image's metadata, so the rating page can attribute the photo.
+drop function if exists public.next_image(uuid[]);
+create function public.next_image(skip uuid[] default '{}')
 returns table (
   id            uuid,
   storage_path  text,
   filename      text,
   rated_count   int,
-  total_count   int
+  total_count   int,
+  photo_author  text,
+  photo_license text,
+  photo_source  text
 )
 language plpgsql
 volatile
@@ -189,7 +203,7 @@ begin
     select r.image_id, count(*) as n from public.ratings r group by r.image_id
   ),
   pick as (
-    select i.id, i.storage_path, i.filename
+    select i.id, i.storage_path, i.filename, i.metadata
     from public.images i
     left join counts c on c.image_id = i.id
     where i.active
@@ -199,7 +213,10 @@ begin
   )
   select p.id, p.storage_path, p.filename,
          (select count(*) from mine m join public.images i on i.id = m.image_id and i.active)::int,
-         (select count(*) from public.images i where i.active)::int
+         (select count(*) from public.images i where i.active)::int,
+         nullif(btrim(p.metadata ->> 'author'), ''),
+         nullif(btrim(p.metadata ->> 'license'), ''),
+         nullif(btrim(p.metadata ->> 'source_page'), '')
   from (select 1) as one
   left join pick p on true;
 end;
@@ -219,6 +236,7 @@ select
   i.storage_path,
   i.active,
   i.created_at,
+  i.metadata,
   count(r.id)::int                                as n_ratings,
   round(avg(r.overall_design), 3)                 as overall_design_avg,
   round(avg(r.color_combination), 3)              as color_combination_avg,

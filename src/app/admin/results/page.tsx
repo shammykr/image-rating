@@ -14,6 +14,7 @@ type Stat = {
   active: boolean;
   created_at: string;
   n_ratings: number;
+  metadata: Record<string, string> | null;
 } & Record<`${ParamKey}_avg` | `${ParamKey}_sd`, number | null>;
 type Rating = { id: string; image_id: string; user_id: string; created_at: string; updated_at: string } & Record<ParamKey, number>;
 type Profile = { id: string; email: string | null; full_name: string | null };
@@ -111,27 +112,47 @@ function Results() {
     }
   };
 
+  // Metadata columns (from the imported CSV), in the order they first appear. Prefixed "meta_" so
+  // they never clash with the site's own columns (the CSV's image_id is not the site's image_id).
+  const metaKeys = () => {
+    const keys: string[] = [];
+    for (const st of stats ?? []) for (const k of Object.keys(st.metadata ?? {})) if (!keys.includes(k)) keys.push(k);
+    return keys;
+  };
+  const metaHeader = (keys: string[]) => keys.map((k) => `meta_${k}`);
+  const metaValues = (keys: string[], st: Stat | undefined) => keys.map((k) => st?.metadata?.[k] ?? "");
+
   const downloadAverages = () => {
-    const header = ["image_id", "filename", "active", "n_ratings", ...PARAMS.flatMap((p) => [`${p.key}_avg`, `${p.key}_sd`])];
+    const keys = metaKeys();
+    const header = ["image_id", "filename", "active", "n_ratings", ...PARAMS.flatMap((p) => [`${p.key}_avg`, `${p.key}_sd`]), ...metaHeader(keys)];
     const lines = [...(stats ?? [])]
       .sort((a, b) => (b.overall_design_avg ?? -1) - (a.overall_design_avg ?? -1))
-      .map((s) => [s.id, s.filename, s.active, s.n_ratings, ...PARAMS.flatMap((p) => [s[`${p.key}_avg`], s[`${p.key}_sd`]])]);
+      .map((s) => [
+        s.id,
+        s.filename,
+        s.active,
+        s.n_ratings,
+        ...PARAMS.flatMap((p) => [s[`${p.key}_avg`], s[`${p.key}_sd`]]),
+        ...metaValues(keys, s),
+      ]);
     downloadCsv("image_rating_averages.csv", [header, ...lines]);
   };
 
   const downloadRaw = () => {
-    const img = new Map((stats ?? []).map((s) => [s.id, s.filename]));
+    const keys = metaKeys();
+    const img = new Map((stats ?? []).map((s) => [s.id, s]));
     const prof = new Map(profiles.map((p) => [p.id, p]));
-    const header = ["image_id", "filename", "rater_id", "rater_name", "rater_email", ...PARAMS.map((p) => p.key), "created_at", "updated_at"];
+    const header = ["image_id", "filename", "rater_id", "rater_name", "rater_email", ...PARAMS.map((p) => p.key), "created_at", "updated_at", ...metaHeader(keys)];
     const lines = ratings.map((r) => [
       r.image_id,
-      img.get(r.image_id) ?? "",
+      img.get(r.image_id)?.filename ?? "",
       r.user_id,
       prof.get(r.user_id)?.full_name ?? "",
       prof.get(r.user_id)?.email ?? "",
       ...PARAMS.map((p) => r[p.key]),
       r.created_at,
       r.updated_at,
+      ...metaValues(keys, img.get(r.image_id)),
     ]);
     downloadCsv("image_ratings_raw.csv", [header, ...lines]);
   };
@@ -195,6 +216,7 @@ function Results() {
                 <td className="max-w-[240px] truncate px-3 py-2" title={s.filename}>
                   {s.filename}
                   {!s.active && <span className="ml-1 text-xs text-stone-400">(hidden)</span>}
+                  {s.metadata?.room_type && <span className="block text-xs text-stone-500">{s.metadata.room_type}</span>}
                 </td>
                 <td className={`px-3 py-2 text-right ${s.n_ratings ? "" : "text-stone-400"}`}>{s.n_ratings}</td>
                 {PARAMS.map((p, i) => {

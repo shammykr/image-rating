@@ -103,6 +103,7 @@ If your database was set up with an earlier version of `schema.sql`, run these o
 | `supabase/migrations/003_duplicate_check.sql` | Stops the same image file from being uploaded twice |
 | `supabase/migrations/004_leaderboard.sql` | Adds the public leaderboard and the "show my name" setting |
 | `supabase/migrations/005_four_ratings.sql` | Switches to the four ratings above. **Deletes all existing ratings** (download the raw CSV first if you want a copy). Images are kept |
+| `supabase/migrations/006_image_metadata.sql` | Adds image metadata import (and the photo credit on the rating page). Deletes nothing |
 
 ### Details: 4-question version
 
@@ -120,6 +121,7 @@ If you ran the earlier `schema.sql` (with distortion / harmony / lighting / layo
   - ratings per day over the last 14 days
 
   Generous/Tough and Agreement appear once someone shares at least 3 images with other raters.
+- **Image metadata:** on the Images page, **Import metadata CSV** takes a CSV with a `file` (or `filename`) column, e.g. `images/bathroom_01.jpg`. Each row is matched to the uploaded image with the same file name (the folder part is ignored), and its other columns are saved on the image. They appear in both CSV downloads as `meta_<column>` (e.g. `meta_room_type`, `meta_author`). Upload the images first, then import; importing again replaces earlier metadata. If the CSV has `author`, `license` and `source_page` columns, the rating page shows a photo credit (author and license, never the title).
 - **Duplicate uploads:** each upload stores a fingerprint (SHA-256) of the original file, and uploading the exact same file again is skipped, even if it's renamed. An edited, cropped or re-saved copy counts as a different file. Images uploaded before this check existed have no fingerprint and aren't compared.
 - **Hide vs delete:** hiding an image stops it being shown to raters but keeps its ratings. To remove an image completely, delete its row in Supabase → Table Editor → `images` (its ratings are deleted with it), and the file under Storage → `images`.
 - **Downloads:**
